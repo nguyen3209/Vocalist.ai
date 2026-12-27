@@ -1,0 +1,58 @@
+name: Morning Telegram Reminder (07:00 AM ICT)
+
+on:
+  schedule:
+    # 00:00 UTC every day = 07:00 AM Vietnam time (Asia/Ho_Chi_Minh, UTC+7)
+    - cron: '0 0 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  send-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Telegram secrets
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::Missing required GitHub Secrets: TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID."
+            exit 1
+          fi
+
+      - name: Send 07:00 AM ICT Vietnamese Telegram reminder
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+
+          MESSAGE=$(cat <<'EOF'
+          🌅 Chào buổi sáng! Đến giờ học tiếng Anh cùng Vocalist.ai rồi.
+
+          Kế hoạch nhanh hôm nay (15–20 phút):
+          • Vào Vocab Arena hoàn thành Review Gate & 10 từ vựng mới.
+          • Mở Speaking Studio luyện Shadowing & Roleplay 2 vòng (nhận xét tiếng Việt).
+          • Nghe nhạc nền Lo-Fi nhẹ nhàng để giữ sự tập trung nhé!
+          EOF
+          )
+
+          PAYLOAD=$(jq -n \
+            --arg chat_id "$TELEGRAM_CHAT_ID" \
+            --arg text "$MESSAGE" \
+            '{chat_id: $chat_id, text: $text, disable_web_page_preview: true}')
+
+          RESPONSE=$(curl -sfS \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            --data-binary "$PAYLOAD")
+
+          if ! printf '%s' "$RESPONSE" | jq -e '.ok == true' > /dev/null; then
+            echo "::error::Telegram API returned ok=false."
+            exit 1
+          fi
+
+          echo "Morning Telegram reminder sent successfully (07:00 ICT)."
